@@ -1,0 +1,68 @@
+{
+  "model_name": "SVM (LinearSVC)",
+  "label_option": "A",
+  "label_desc": "Opsi A (HS | Abusive)",
+  "threshold_kuning": 0.45,
+  "threshold_merah": 0.68,
+  "struct_cols": [
+    "has_leetspeak_sensor",
+    "upper_ratio",
+    "exclam_count",
+    "has_elongated",
+    "word_count"
+  ],
+  "metrics_summary": [
+    {
+      "Model": "SVM (LinearSVC)",
+      "Threshold F0.5": 0.68,
+      "Accuracy (0.50)": 87.65,
+      "F1-Score (0.50)": 88.97,
+      "Accuracy (Opt)": 86.95,
+      "Precision (Opt)": 93.74,
+      "Recall (Opt)": 81.98,
+      "F1-Score (Opt)": 87.47,
+      "F0.5-Score (Opt)": 91.13,
+      "ROC-AUC": 94.76,
+      "Waktu (detik)": 6.92
+    },
+    {
+      "Model": "Naive Bayes",
+      "Threshold F0.5": 0.66,
+      "Accuracy (0.50)": 85.59,
+      "F1-Score (0.50)": 87.55,
+      "Accuracy (Opt)": 86.09,
+      "Precision (Opt)": 93.21,
+      "Recall (Opt)": 80.86,
+      "F1-Score (Opt)": 86.59,
+      "F0.5-Score (Opt)": 90.45,
+      "ROC-AUC": 94.43,
+      "Waktu (detik)": 0.82
+    },
+    {
+      "Model": "XGBoost",
+      "Threshold F0.5": 0.57,
+      "Accuracy (0.50)": 86.05,
+      "F1-Score (0.50)": 87.34,
+      "Accuracy (Opt)": 84.89,
+      "Precision (Opt)": 93.18,
+      "Recall (Opt)": 78.54,
+      "F1-Score (Opt)": 85.24,
+      "F0.5-Score (Opt)": 89.83,
+      "ROC-AUC": 93.25,
+      "Waktu (detik)": 58.27
+    },
+    {
+      "Model": "Random Forest",
+      "Threshold F0.5": 0.6,
+      "Accuracy (0.50)": 85.55,
+      "F1-Score (0.50)": 87.04,
+      "Accuracy (Opt)": 83.83,
+      "Precision (Opt)": 91.67,
+      "Recall (Opt)": 77.98,
+      "F1-Score (Opt)": 84.27,
+      "F0.5-Score (Opt)": 88.56,
+      "ROC-AUC": 93.53,
+      "Waktu (detik)": 74.73
+    }
+  ]
+}

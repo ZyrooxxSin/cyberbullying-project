@@ -1,0 +1,28 @@
+# Virtual environment & Python cache
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Streamlit secrets & local config
+.streamlit/secrets.toml
+
+# Dataset mentah & hasil proses berukuran besar (tetap simpan data/sample/)
+data/raw/
+data/processed/
+*.csv
+!data/sample/*.csv
+
+# File arsip / zip / log
+*.zip
+*.tar.gz
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
