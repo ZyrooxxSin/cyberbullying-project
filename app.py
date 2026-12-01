@@ -15,7 +15,9 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
+def render_html(raw_html: str):
+    cleaned = "\n".join(line.strip() for line in raw_html.splitlines() if line.strip())
+    st.markdown(cleaned, unsafe_allow_html=True)
 # ==========================================
 # 0. STYLING KUSTOM (ADAPTASI MOCKUP 3-ZONA)
 # ==========================================
