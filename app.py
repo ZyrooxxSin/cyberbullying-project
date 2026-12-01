@@ -15,13 +15,18 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-def render_html(raw_html: str):
-    cleaned = "\n".join(line.strip() for line in raw_html.splitlines() if line.strip())
+
+
+def render_html(markup: str) -> None:
+    """Render HTML bersih tanpa baris kosong/indentasi agar tidak terbaca sebagai code block."""
+    cleaned = "\n".join(line.strip() for line in markup.splitlines() if line.strip())
     st.markdown(cleaned, unsafe_allow_html=True)
+
+
 # ==========================================
 # 0. STYLING KUSTOM (ADAPTASI MOCKUP 3-ZONA)
 # ==========================================
-st.markdown(
+render_html(
     """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
@@ -410,7 +415,6 @@ html, body, [class*="css"], .stApp {
     margin: 10px 0 24px;
 }
 
-/* Tombol Streamlit agar lebih bersih */
 .stButton > button {
     border-radius: 7px;
     font-family: var(--ui);
@@ -432,9 +436,9 @@ html, body, [class*="css"], .stApp {
     .kpi-cell:nth-child(2) { border-right: 0; }
 }
 </style>
-""",
-    unsafe_allow_html=True,
+"""
 )
+
 
 # ==========================================
 # 1. FUNGSI PREPROCESSING (IDENTIK DGN COLAB)
@@ -500,6 +504,7 @@ def clean_text(text: str, kamus_alay: dict = None) -> str:
 # ==========================================
 # 2. MUAT ARTEFAK MODEL & EKSTRAK BOBOT KATA
 # ==========================================
+# Custom stopword khusus post-processing tampilan & rekomendasi kata filter (tidak mengubah input model)
 STOPWORDS_ID = {
     "yang", "dan", "ini", "itu", "di", "ke", "dari", "untuk", "dengan", "tidak",
     "tak", "gak", "ga", "nggak", "ngga", "yg", "aja", "saja", "sudah", "udah",
@@ -509,11 +514,11 @@ STOPWORDS_ID = {
     "pada", "atau", "oleh", "sebagai", "karena", "karna", "buat", "biar", "mau",
     "harus", "cuma", "cuman", "masih", "lebih", "sangat", "semua", "orang", "lu",
     "lo", "gw", "gue", "elo", "elu", "kau", "pun", "lah", "kah", "dong", "tuh",
-    "kak", "min", "bang", "mas", "mbak", "bro", "sis", "nya", "saya", "anda",
-    "video", "videonya", "konten", "kontennya", "komentar", "mending", "terus",
-    "sangat", "agak", "kurang", "bagian", "dalam", "bukan", "jangan", "bikin",
-    "punya", "gitu", "gini", "kayak", "kek", "kaya", "sama", "sekali", "emang",
-    "memang", "sering", "baru", "lama", "tadi", "sekarang", "biar", "supaya",
+    "kak", "min", "bang", "mas", "mbak", "bro", "sis", "saya", "anda", "video",
+    "videonya", "konten", "kontennya", "komentar", "mending", "terus", "agak",
+    "kurang", "bagian", "dalam", "bukan", "jangan", "bikin", "punya", "gitu",
+    "gini", "kayak", "kek", "kaya", "sekali", "emang", "memang", "sering",
+    "baru", "lama", "tadi", "sekarang", "supaya",
 }
 
 LEET_TOKEN_RE = re.compile(
@@ -656,10 +661,9 @@ def suggest_keywords_for_comment(raw_text: str, clean_str: str, zone_code: str) 
     if zone_code == "g":
         return []
 
-    candidates = []  # (score, token_display)
+    candidates = []
     seen = set()
 
-    # 1. Cek token mentah untuk menangkap variasi sensor / leetspeak
     raw_stripped = strip_twitter_artifacts(raw_text)
     raw_tokens = [re.sub(r"^[.,!?;:\"'()]+|[.,!?;:\"'()]+$", "", w) for w in raw_stripped.split()]
 
@@ -686,7 +690,6 @@ def suggest_keywords_for_comment(raw_text: str, clean_str: str, zone_code: str) 
                 seen.add(key)
                 candidates.append((best_w, rt.lower()))
 
-    # 2. Cek unigram & bigram dari teks bersih terhadap bobot LinearSVC
     clean_tokens = [t for t in clean_str.split() if len(t) >= 3]
     for tok in clean_tokens:
         if tok in STOPWORDS_ID or tok in seen:
@@ -705,7 +708,6 @@ def suggest_keywords_for_comment(raw_text: str, clean_str: str, zone_code: str) 
             seen.add(bg)
             candidates.append((w, bg))
 
-    # Fallback jika model non-linear (bobot kosong) tapi komentar masuk zona kuning/merah
     if not candidates and clean_tokens:
         for tok in clean_tokens:
             if tok not in STOPWORDS_ID and tok not in seen:
@@ -722,7 +724,7 @@ def generate_blocklist_recommendations(
     df_res: pd.DataFrame, top_n: int = 20, include_leet: bool = True
 ) -> tuple:
     """
-    Menyusun daftar rekomendasi kata filter dari komentar Zona Merah dibanding Zona Hijau,
+    Menyusun rekomendasi kata filter dari komentar Zona Merah dibanding Zona Hijau,
     sekaligus menghitung simulasi false positive pada komentar Zona Hijau.
     """
     df_red = df_res[df_res["ZoneCode"] == "r"]
@@ -735,7 +737,6 @@ def generate_blocklist_recommendations(
     green_doc_freq = Counter()
     leet_variants = defaultdict(Counter)
 
-    # Hitung document frequency di Zona Merah & tangkap variasi sensor mentah
     for _, row in df_red.iterrows():
         raw_s = strip_twitter_artifacts(row["Komentar Asli"])
         clean_toks = [t for t in str(row["Teks Bersih"]).split() if len(t) >= 3 and t not in STOPWORDS_ID]
@@ -752,7 +753,6 @@ def generate_blocklist_recommendations(
         for term in doc_terms:
             red_doc_freq[term] += 1
 
-    # Hitung document frequency di Zona Hijau
     green_docs_tokens = []
     for _, row in df_green.iterrows():
         raw_s = strip_twitter_artifacts(row["Komentar Asli"]).lower()
@@ -790,11 +790,12 @@ def generate_blocklist_recommendations(
     if not records:
         return pd.DataFrame(), [], 0
 
-    rec_df = pd.DataFrame(records).sort_values(
-        by=["_score", "Zona Merah"], ascending=[False, False]
-    ).head(top_n)
+    rec_df = (
+        pd.DataFrame(records)
+        .sort_values(by=["_score", "Zona Merah"], ascending=[False, False])
+        .head(top_n)
+    )
 
-    # Susun daftar kata final siap salin
     final_keywords = []
     seen_kw = set()
     for _, r in rec_df.iterrows():
@@ -808,7 +809,6 @@ def generate_blocklist_recommendations(
                     seen_kw.add(v)
                     final_keywords.append(v)
 
-    # Simulasi False Positive nyata pada komentar Zona Hijau
     kw_set = set(final_keywords)
     fp_count = sum(1 for doc_toks in green_docs_tokens if doc_toks & kw_set)
 
@@ -834,13 +834,13 @@ def reset_thresholds():
 
 
 with st.sidebar:
-    st.markdown('<div class="sb-logo"><i></i>Moderator</div>', unsafe_allow_html=True)
+    render_html('<div class="sb-logo"><i></i>Moderator</div>')
 
     model_name = config.get("model_name", "SVM (LinearSVC)")
     label_desc = config.get("label_desc", "HS | Abusive")
     alay_status = "aktif" if alay_dict else "tidak digunakan"
 
-    st.markdown(
+    render_html(
         f"""
         <div class="sb-h4" style="margin-top:0">Model aktif</div>
         <div class="sb-kv"><span>Algoritma</span><span>{html.escape(str(model_name))}</span></div>
@@ -848,8 +848,7 @@ with st.sidebar:
         <div class="sb-kv"><span>Fitur</span><span>TF-IDF + 5</span></div>
         <div class="sb-kv"><span>Kamus alay</span><span>{alay_status}</span></div>
         <div class="sb-h4">Ambang 3-zona</div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
     t_merah = st.slider(
@@ -875,33 +874,30 @@ with st.sidebar:
     st.button("Reset ke default", on_click=reset_thresholds)
 
     if abs(t_merah - DEFAULT_MERAH) > 0.001:
-        st.markdown(
-            f'<div class="sb-warn">Ambang berbeda dari titik optimal F0.5 ({DEFAULT_MERAH:.2f}). Precision bisa berubah.</div>',
-            unsafe_allow_html=True,
+        render_html(
+            f'<div class="sb-warn">Ambang berbeda dari titik optimal F0.5 ({DEFAULT_MERAH:.2f}). Precision bisa berubah.</div>'
         )
 
     a_pct = int(round(t_kuning * 100))
     b_pct = int(round(t_merah * 100))
-    st.markdown(
+    render_html(
         f"""
         <div class="sb-h4">Legenda</div>
         <div class="sb-leg-row"><i class="dot dot-g"></i><span>Aman</span><span>< {a_pct}%</span></div>
         <div class="sb-leg-row"><i class="dot dot-y"></i><span>Tinjau manual</span><span>{a_pct}–{max(b_pct - 1, a_pct)}%</span></div>
         <div class="sb-leg-row"><i class="dot dot-r"></i><span>Sembunyikan</span><span>≥ {b_pct}%</span></div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 # ==========================================
 # 5. HEADER UTAMA & 3 TAB
 # ==========================================
-st.markdown(
+render_html(
     """
     <p class="eye">Prototipe · Optimasi F0.5 · Sistem Moderasi 3-Zona</p>
     <h1 class="hero-title">Moderasi komentar cyberbullying Indonesia</h1>
     <p class="hero-sub">Klasifikasi TF-IDF + 5 fitur struktural. Setiap keputusan ditampilkan lengkap dengan alasan dan rekomendasi kata filternya.</p>
-    """,
-    unsafe_allow_html=True,
+    """
 )
 
 tab1, tab2, tab3 = st.tabs(
@@ -933,7 +929,7 @@ if "feed_comments" not in st.session_state:
         feed_list.append(row)
     st.session_state["feed_comments"] = feed_list
     st.session_state["next_id"] = len(feed_list) + 1
-    st.session_state["selected_id"] = len(feed_list)  # default pilih komentar terbaru
+    st.session_state["selected_id"] = len(feed_list)
     st.session_state["overrides"] = {}
     st.session_state["revealed"] = {}
 
@@ -963,7 +959,7 @@ with tab1:
     col_left, col_right = st.columns([1.22, 1.0], gap="large")
 
     with col_left:
-        st.markdown(
+        render_html(
             """
             <div class="post-card">
                 <div class="av">E</div>
@@ -975,8 +971,7 @@ with tab1:
                     </p>
                 </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
         ex1, ex2, ex3 = st.columns(3)
@@ -1008,7 +1003,7 @@ with tab1:
         )
         st.button("Kirim & analisis", type="primary", on_click=submit_new_comment)
 
-        st.markdown('<h2 class="sec-h2">Komentar</h2>', unsafe_allow_html=True)
+        render_html('<h2 class="sec-h2">Komentar</h2>')
 
         for item in reversed(st.session_state["feed_comments"]):
             cid = item["id"]
@@ -1033,7 +1028,7 @@ with tab1:
             safe_text = html.escape(item["Komentar Asli"])
             initial = safe_user[0].upper() if safe_user else "U"
 
-            st.markdown(
+            render_html(
                 f"""
                 <div class="{card_cls}">
                     <div class="av">{initial}</div>
@@ -1046,11 +1041,9 @@ with tab1:
                         {note_html}
                     </div>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
 
-            # Baris tombol aksi per komentar
             if z == "y":
                 b1, b2, b3, _ = st.columns([1.1, 1.3, 1.2, 1.8])
                 if b1.button("Loloskan", key=f"lo_{cid}", use_container_width=True):
@@ -1077,7 +1070,7 @@ with tab1:
                     st.session_state["selected_id"] = cid
                     st.rerun()
 
-            st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+            render_html("<div style='height:8px'></div>")
 
     with col_right:
         selected = next(
@@ -1096,7 +1089,7 @@ with tab1:
 
         safe_clean = html.escape(str(selected["Teks Bersih"])) or "(kosong setelah normalisasi)"
 
-        st.markdown(
+        render_html(
             f"""
             <div class="detail-box">
                 <p class="eye">Bedah keputusan · @{html.escape(selected['user'])}</p>
@@ -1117,15 +1110,13 @@ with tab1:
                 <p class="eye" style="margin-top:20px">Teks setelah normalisasi</p>
                 <div class="mono-box">{safe_clean}</div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
-        # Panel Rekomendasi Kata Filter (Interaktif dengan Checkbox)
         suggested_kws = suggest_keywords_for_comment(
             selected["Komentar Asli"], str(selected["Teks Bersih"]), z
         )
-        st.markdown('<p class="eye" style="margin-top:18px">Kata filter yang disarankan</p>', unsafe_allow_html=True)
+        render_html('<p class="eye" style="margin-top:18px">Kata filter yang disarankan</p>')
         if suggested_kws:
             chosen_kws = []
             chk_cols = st.columns(min(len(suggested_kws), 3))
@@ -1153,7 +1144,7 @@ with tab2:
             type=["csv"],
         )
     with col_up2:
-        st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+        render_html("<div style='height:28px'></div>")
         sample_path = os.path.join("data", "sample", "sample_komentar_demo.csv")
         use_sample = st.button(
             "Pakai sampel demo",
@@ -1185,7 +1176,7 @@ with tab2:
                 index=default_idx,
             )
         with c_btn:
-            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+            render_html("<div style='height:28px'></div>")
             run_batch = st.button("Jalankan moderasi", type="primary", use_container_width=True)
 
         if run_batch:
@@ -1194,7 +1185,6 @@ with tab2:
                 st.session_state["batch_raw_df"] = predict_raw(texts)
 
     if "batch_raw_df" in st.session_state:
-        # Hitung ulang zona secara live mengikuti slider sidebar
         df_res = st.session_state["batch_raw_df"].copy()
         df_res["ZoneCode"] = [prob_to_zone_code(p, t_kuning, t_merah) for p in df_res["Prob"]]
         df_res["Zona Moderasi"] = [ZONE_META[z][0] for z in df_res["ZoneCode"]]
@@ -1204,7 +1194,7 @@ with tab2:
         n_y = int((df_res["ZoneCode"] == "y").sum())
         n_r = int((df_res["ZoneCode"] == "r").sum())
 
-        st.markdown(
+        render_html(
             f"""
             <div class="kpi-grid">
                 <div class="kpi-cell"><small>Total komentar</small><b>{total:,}</b><em> </em></div>
@@ -1212,14 +1202,12 @@ with tab2:
                 <div class="kpi-cell"><small><i class="dot dot-y"></i>Tinjau manual</small><b>{n_y:,}</b><em>{n_y / max(total, 1) * 100:.1f}%</em></div>
                 <div class="kpi-cell"><small><i class="dot dot-r"></i>Sembunyikan</small><b>{n_r:,}</b><em>{n_r / max(total, 1) * 100:.1f}%</em></div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
-        # Grafik Distribusi Zona & Kata Dominan Zona Merah
         g1, g2 = st.columns(2, gap="large")
         with g1:
-            st.markdown('<h2 class="sec-h2">Distribusi zona</h2>', unsafe_allow_html=True)
+            render_html('<h2 class="sec-h2">Distribusi zona</h2>')
             bars_html = ""
             for lbl, cnt, col_var in [
                 ("Aman", n_g, "var(--g)"),
@@ -1232,10 +1220,10 @@ with tab2:
                     f'<div class="hb-track"><div class="hb-bar" style="width:{w_pct:.1f}%;background:{col_var}"></div></div>'
                     f'<b class="hb-val">{cnt}</b></div>'
                 )
-            st.markdown(bars_html, unsafe_allow_html=True)
+            render_html(bars_html)
 
         with g2:
-            st.markdown('<h2 class="sec-h2">Kata dominan di zona merah</h2>', unsafe_allow_html=True)
+            render_html('<h2 class="sec-h2">Kata dominan di zona merah</h2>')
             merah_texts = df_res[df_res["ZoneCode"] == "r"]["Teks Bersih"]
             all_words = [
                 w
@@ -1254,17 +1242,16 @@ with tab2:
                         f'<div class="hb-track"><div class="hb-bar" style="width:{w_pct:.1f}%;background:var(--ink)"></div></div>'
                         f'<b class="hb-val">{cnt}</b></div>'
                     )
-                st.markdown(w_html, unsafe_allow_html=True)
+                render_html(w_html)
             else:
                 st.info("Belum ada kata dominan pada Zona Merah di ambang batas saat ini.")
 
-        # --- FITUR REKOMENDASI KATA FILTER (AUTO-BLOCKLIST GENERATOR) ---
-        st.markdown('<h2 class="sec-h2" style="margin-top:28px">Rekomendasi kata filter</h2>', unsafe_allow_html=True)
+        render_html('<h2 class="sec-h2" style="margin-top:28px">Rekomendasi kata filter</h2>')
         opt1, opt2, _ = st.columns([1.2, 1.8, 2.0])
         with opt1:
             top_n = st.selectbox("Tampilkan kata teratas:", [10, 20, 30], index=1)
         with opt2:
-            st.markdown("<div style='height:30px'></div>", unsafe_allow_html=True)
+            render_html("<div style='height:30px'></div>")
             include_leet = st.checkbox("Sertakan variasi sensor (leetspeak)", value=True)
 
         rec_df, final_kws, fp_count = generate_blocklist_recommendations(
@@ -1300,8 +1287,7 @@ with tab2:
         else:
             st.info("Tidak ada kata spesifik di Zona Merah yang dapat direkomendasikan sebagai filter.")
 
-        # --- TABEL HASIL MODERASI & EKSPOR ---
-        st.markdown('<h2 class="sec-h2" style="margin-top:28px">Hasil moderasi</h2>', unsafe_allow_html=True)
+        render_html('<h2 class="sec-h2" style="margin-top:28px">Hasil moderasi</h2>')
         filter_zona = st.multiselect(
             "Filter zona:",
             options=["MERAH - Sembunyikan", "KUNING - Tinjau Manual", "HIJAU - Aman"],
@@ -1344,7 +1330,7 @@ with tab2:
 # TAB 03: EVALUASI & EDA MODEL
 # ==========================================
 with tab3:
-    st.markdown('<h2 class="sec-h2" style="margin-top:6px">Perbandingan 4 algoritma (data uji 20%)</h2>', unsafe_allow_html=True)
+    render_html('<h2 class="sec-h2" style="margin-top:6px">Perbandingan 4 algoritma (data uji 20%)</h2>')
     metrics_data = config.get("metrics_summary", [])
     if metrics_data:
         df_metrics = pd.DataFrame(metrics_data)
@@ -1352,11 +1338,10 @@ with tab3:
     else:
         st.info("Ringkasan metrik belum tersedia di `models/model_config.json`.")
 
-    # Sorotan Trade-off F0.5
-    st.markdown('<h2 class="sec-h2">Trade-off optimasi F0.5</h2>', unsafe_allow_html=True)
+    render_html('<h2 class="sec-h2">Trade-off optimasi F0.5</h2>')
     prec_default = config.get("precision_default", 86.66)
     prec_opt = config.get("precision_optimal", 93.15)
-    st.markdown(
+    render_html(
         f"""
         <div class="tradeoff-card">
             <div>
@@ -1373,11 +1358,10 @@ with tab3:
                 sementara kasus berprobabilitas menengah tetap ditampung di Zona Kuning untuk tinjauan manual.
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
-    st.markdown('<h2 class="sec-h2">Visualisasi evaluasi model</h2>', unsafe_allow_html=True)
+    render_html('<h2 class="sec-h2">Visualisasi evaluasi model</h2>')
     eval_imgs = [
         ("eval_1_confusion_matrix.png", "Confusion Matrix 4 Metode (Threshold F0.5 Optimal)"),
         ("eval_2_perbandingan_model.png", "Grafik Perbandingan Metrik Evaluasi 4 Metode"),
@@ -1392,7 +1376,7 @@ with tab3:
     if not found_eval:
         st.caption("Gambar evaluasi (`eval_*.png`) belum ditemukan di folder `assets/`.")
 
-    st.markdown('<h2 class="sec-h2" style="margin-top:28px">Exploratory Data Analysis (EDA)</h2>', unsafe_allow_html=True)
+    render_html('<h2 class="sec-h2" style="margin-top:28px">Exploratory Data Analysis (EDA)</h2>')
     eda_imgs = [
         ("eda_1_distribusi_kelas.png", "Distribusi Kelas Data Mentah vs Data Bersih Unik"),
         ("eda_2_rincian_label_asli.png", "Rincian Tingkat Keparahan & Sasaran Serangan"),
